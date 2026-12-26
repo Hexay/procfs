@@ -323,15 +323,20 @@ impl super::FromBufRead for UnixNetEntries {
         // first line is a header we need to skip
         for line in r.lines().skip(1) {
             let line = line?;
-            let mut s = line.split_whitespace();
+            // the path can contain spaces
+            let mut s = line.splitn(7, ' ');
             s.next(); // skip table slot number
             let ref_count = from_str!(u32, expect!(s.next()), 16);
             s.next(); // skip protocol, always zero
             s.next(); // skip internal kernel flags
             let socket_type = from_str!(u16, expect!(s.next()), 16);
             let state = from_str!(u8, expect!(s.next()), 16);
-            let inode = from_str!(u64, expect!(s.next()));
-            let path = s.next().map(PathBuf::from);
+            let rest = expect!(s.next()).trim_start(); // the inode is padded
+            let (inode, path) = match rest.split_once(' ') {
+                Some((inode, path)) => (inode, Some(PathBuf::from(path))),
+                None => (rest, None),
+            };
+            let inode = from_str!(u64, inode);
 
             vec.push(UnixNetEntry {
                 ref_count,
@@ -1727,5 +1732,26 @@ UdpLite: 0 0 0 0 0 0 0 0 0
         use crate::FromRead;
         let res = Snmp::from_read(r).unwrap();
         println!("{res:?}");
+    }
+
+    #[test]
+    fn test_unix_paths() {
+        let data = "\
+Num       RefCount Protocol Flags    Type St Inode Path
+0000000000000000: 00000002 00000000 00010000 0001 01 25461 /tmp/my socket
+0000000000000000: 00000003 00000000 00000000 0001 03   973 @abstract
+0000000000000000: 00000003 00000000 00000000 0002 01 21973
+";
+        use crate::FromBufRead;
+        let UnixNetEntries(entries) = UnixNetEntries::from_buf_read(data.as_bytes()).unwrap();
+        let entries: Vec<_> = entries.into_iter().map(|e| (e.inode, e.path)).collect();
+        assert_eq!(
+            entries,
+            [
+                (25461, Some(PathBuf::from("/tmp/my socket"))),
+                (973, Some(PathBuf::from("@abstract"))),
+                (21973, None),
+            ]
+        );
     }
 }
