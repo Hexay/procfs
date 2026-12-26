@@ -214,9 +214,9 @@ impl BuildInfo {
         self.flags.contains("PREEMPT")
     }
 
-    /// Check if PREEMPTRT is ON
+    /// Check if PREEMPT_RT is ON
     pub fn preemptrt(&self) -> bool {
-        self.flags.contains("PREEMPTRT")
+        self.flags.contains("PREEMPT_RT")
     }
 
     /// Return version number
@@ -274,7 +274,7 @@ impl FromStr for BuildInfo {
         }
 
         for s in &mut splited {
-            if s.chars().all(char::is_uppercase) {
+            if s.chars().all(|c| c.is_uppercase() || c == '_') {
                 flags.insert(s.to_string());
             } else {
                 extra.push_str(s);
@@ -548,6 +548,17 @@ mod tests {
         assert!(!b.preemptrt());
         #[cfg(feature = "chrono")]
         let _ = b.extra_date().unwrap();
+
+        for (flag, rt) in [("PREEMPT_DYNAMIC", false), ("PREEMPT_RT", true)] {
+            let s = format!("#48-Ubuntu SMP {flag} Wed Dec  2 13:12:37 UTC 2026");
+            let info = BuildInfo::from_str(&s).unwrap();
+            assert!(info.smp());
+            assert!(info.flags.contains(flag));
+            assert_eq!(info.preemptrt(), rt);
+            assert_eq!(info.extra, "Wed Dec  2 13:12:37 UTC 2026");
+            #[cfg(feature = "chrono")]
+            let _ = info.extra_date().unwrap();
+        }
 
         // For Debian and others:
         let c = BuildInfo::from_str("#1 SMP Debian 5.10.46-4 (2021-08-03)").unwrap();
