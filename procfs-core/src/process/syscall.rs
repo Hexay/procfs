@@ -16,7 +16,7 @@ pub enum Syscall {
     Blocked {
         /// The syscall this process is blocked on.
         /// If the syscall_number is -1, then not blocked on a syscall (blocked for another reason).
-        /// Note that the rest of the values are still filled in.
+        /// In this case, the kernel doesn't report the argument registers and they are 0.
         syscall_number: i64,
         /// The argument registers
         argument_registers: [u64; 6],
@@ -44,8 +44,10 @@ impl crate::FromRead for Syscall {
             let syscall_number: i64 = expect!(from_iter(&mut values), "failed to read syscall number");
 
             let mut argument_registers: [u64; 6] = [0; 6];
-            for arg_reg in argument_registers.iter_mut() {
-                *arg_reg = expect!(from_iter_radix(&mut values, 16), "failed to read argument register");
+            if syscall_number >= 0 {
+                for arg_reg in argument_registers.iter_mut() {
+                    *arg_reg = expect!(from_iter_radix(&mut values, 16), "failed to read argument register");
+                }
             }
 
             let stack_pointer: u64 = expect!(from_iter_radix(&mut values, 16), "failed to read stack pointer");
@@ -58,5 +60,25 @@ impl crate::FromRead for Syscall {
                 program_counter,
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::FromRead;
+
+    #[test]
+    fn blocked_outside_a_syscall() {
+        let syscall = Syscall::from_read("-1 0x7ffd5c3a1e28 0x7f3a1c0d2a4b\n".as_bytes()).unwrap();
+        assert_eq!(
+            syscall,
+            Syscall::Blocked {
+                syscall_number: -1,
+                argument_registers: [0; 6],
+                stack_pointer: 0x7ffd5c3a1e28,
+                program_counter: 0x7f3a1c0d2a4b,
+            }
+        );
     }
 }
