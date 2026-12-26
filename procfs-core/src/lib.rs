@@ -1120,7 +1120,8 @@ impl FromRead for KernelCmdline {
         let mut buf = String::new();
         r.read_to_string(&mut buf)?;
         Ok(KernelCmdline(
-            buf.split(' ')
+            buf.trim_end()
+                .split(' ')
                 .filter_map(|s| if !s.is_empty() { Some(s.to_string()) } else { None })
                 .collect(),
         ))
@@ -1229,5 +1230,12 @@ mod tests {
 
         let r = _inner();
         println!("{:?}", r);
+    }
+
+
+    #[test]
+    fn test_kernel_cmdline() {
+        let KernelCmdline(args) = KernelCmdline::from_read("quiet console=ttyS0\n".as_bytes()).unwrap();
+        assert_eq!(args, ["quiet", "console=ttyS0"]);
     }
 }
