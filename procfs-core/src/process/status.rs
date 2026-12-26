@@ -185,11 +185,9 @@ impl crate::FromBufRead for Status {
             if line.is_empty() {
                 continue;
             }
-            let mut s = line.split(':');
-            let field = expect!(s.next());
-            let value = expect!(s.next()).trim();
+            let (field, value) = expect!(line.split_once(':'));
 
-            map.insert(field.to_string(), value.to_string());
+            map.insert(field.to_string(), value.trim().to_string());
         }
 
         let status = Status {
@@ -336,5 +334,40 @@ impl Status {
             }
         }
         Ok(ret)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::FromBufRead;
+
+    #[test]
+    fn name_with_colon() {
+        let data = "\
+Name:\tkworker/0:1-events
+State:\tI (idle)
+Tgid:\t12
+Pid:\t12
+PPid:\t2
+TracerPid:\t0
+Uid:\t0\t0\t0\t0
+Gid:\t0\t0\t0\t0
+FDSize:\t64
+Groups:\t
+Threads:\t1
+SigQ:\t0/127235
+SigPnd:\t0000000000000000
+ShdPnd:\t0000000000000000
+SigBlk:\t0000000000000000
+SigIgn:\tffffffffffffffff
+SigCgt:\t0000000000000000
+CapInh:\t0000000000000000
+CapPrm:\t000001ffffffffff
+CapEff:\t000001ffffffffff
+";
+        let status = Status::from_buf_read(data.as_bytes()).unwrap();
+        assert_eq!(status.name, "kworker/0:1-events");
+        assert_eq!(status.state, "I (idle)");
     }
 }
